@@ -1,0 +1,62 @@
+---
+import { marked } from 'marked';
+import Layout from '../../layouts/Layout.astro';
+import { getPopups, getPopupBody } from '../../lib/notion';
+import { formatPeriod, getStatus, isEndingThisWeek, todayKST } from '../../lib/status';
+import type { Popup } from '../../lib/types';
+
+export async function getStaticPaths() {
+  const popups = await getPopups();
+  return popups.map((popup) => ({ params: { slug: popup.slug }, props: { popup } }));
+}
+
+const { popup } = Astro.props as { popup: Popup };
+const today = todayKST();
+const status = getStatus(popup, today);
+const ending = isEndingThisWeek(popup, today);
+// Notion 블록 → 마크다운 → HTML (본문은 사이트 운영자가 작성한 신뢰된 콘텐츠로 가정)
+const bodyHtml = await marked.parse(await getPopupBody(popup));
+
+const rows: [string, string | null][] = [
+  ['일정', formatPeriod(popup)],
+  ['장소', [popup.region, popup.location].filter(Boolean).join(' · ') || null],
+  ['운영 시간', popup.hours || null],
+  ['입장 방식', popup.entry],
+];
+const statusLabel = { active: '진행 중', upcoming: '오픈 예정', ended: '종료' }[status];
+---
+<Layout title={`${popup.name} | 팝업스토어 캘린더`} description={`${popup.brand} ${popup.name} 팝업스토어 일정과 장소`}>
+  <a href="/" class="inline-block rounded text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">← 목록으로</a>
+
+  <article class="mt-4 grid gap-8 lg:grid-cols-2">
+    <div class="overflow-hidden rounded-2xl bg-zinc-100">
+      {popup.image
+        ? <img src={popup.image} alt={`${popup.name} 대표 이미지`} class="h-full w-full object-cover" />
+        : <div class="flex aspect-[4/3] items-center justify-center text-6xl font-black text-zinc-300" aria-hidden="true">{popup.name.slice(0, 1)}</div>}
+    </div>
+
+    <div>
+      <div class="flex flex-wrap gap-2">
+        <span class="rounded-full bg-zinc-900 px-2.5 py-1 text-xs font-bold text-white">{statusLabel}</span>
+        {ending && <span class="rounded-full bg-rose-600 px-2.5 py-1 text-xs font-bold text-white">이번 주 종료</span>}
+        {popup.categories.map((c) => <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700">{c}</span>)}
+      </div>
+      <h1 class="mt-3 text-2xl font-extrabold leading-tight sm:text-3xl">{popup.name}</h1>
+      {popup.brand && <p class="mt-1 text-zinc-500">{popup.brand}</p>}
+
+      <dl class="mt-6 divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white text-sm">
+        {rows.filter(([, v]) => v).map(([k, v]) => (
+          <div class="grid grid-cols-[6rem_1fr] gap-3 px-4 py-3"><dt class="font-semibold text-zinc-500">{k}</dt><dd>{v}</dd></div>
+        ))}
+      </dl>
+
+      {popup.link && (
+        <a href={popup.link} target="_blank" rel="noopener noreferrer" class="mt-5 inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+          공식 링크 바로가기 <span aria-hidden="true">↗</span><span class="sr-only">(새 탭에서 열림)</span>
+        </a>
+      )}
+    </div>
+  </article>
+
+  {bodyHtml.trim() && <div class="prose-body mt-10 max-w-3xl" set:html={bodyHtml} />}
+</Layout>

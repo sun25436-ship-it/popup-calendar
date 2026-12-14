@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+/* 가로 스크롤 칩 영역의 스크롤바 숨김 (모바일) */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* 상세 페이지 본문(마크다운 → HTML) 기본 스타일 */
+.prose-body { line-height: 1.8; color: #27272a; }
+.prose-body > * + * { margin-top: 1rem; }
+.prose-body h1, .prose-body h2, .prose-body h3 { font-weight: 700; line-height: 1.35; margin-top: 2rem; }
+.prose-body h1 { font-size: 1.5rem; }
+.prose-body h2 { font-size: 1.25rem; }
+.prose-body h3 { font-size: 1.1rem; }
+.prose-body ul { list-style: disc; padding-left: 1.25rem; }
+.prose-body ol { list-style: decimal; padding-left: 1.25rem; }
+.prose-body a { color: #4f46e5; text-decoration: underline; text-underline-offset: 2px; }
+.prose-body img { border-radius: 0.75rem; max-width: 100%; height: auto; }
+.prose-body blockquote { border-left: 4px solid #e4e4e7; padding-left: 1rem; color: #52525b; }
+.prose-body code { background: #f4f4f5; border-radius: 0.25rem; padding: 0.1rem 0.35rem; font-size: 0.9em; }
+.prose-body pre { background: #18181b; color: #f4f4f5; border-radius: 0.75rem; padding: 1rem; overflow-x: auto; }
+.prose-body pre code { background: none; padding: 0; }
+.prose-body hr { border-color: #e4e4e7; }
+.prose-body table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+.prose-body th, .prose-body td { border: 1px solid #e4e4e7; padding: 0.4rem 0.6rem; text-align: left; }

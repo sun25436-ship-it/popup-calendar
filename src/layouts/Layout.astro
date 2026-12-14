@@ -1,0 +1,24 @@
+---
+import '../styles/global.css';
+interface Props { title?: string; description?: string }
+const { title = '팝업스토어 일정', description = '지금 열려 있는 팝업스토어를 한눈에' } = Astro.props;
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+  </head>
+  <body class="min-h-screen bg-zinc-50 text-zinc-900 antialiased">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow">본문으로 건너뛰기</a>
+    <header class="border-b border-zinc-200 bg-white">
+      <div class="mx-auto flex max-w-6xl items-center px-4 py-4">
+        <a href="/" class="rounded text-lg font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">🎈 팝업스토어 캘린더</a>
+      </div>
+    </header>
+    <main id="main" class="mx-auto max-w-6xl px-4 py-6"><slot /></main>
+    <footer class="mx-auto max-w-6xl px-4 py-10 text-sm text-zinc-500">정보는 변경될 수 있으니 방문 전 공식 링크를 확인하세요.</footer>
+  </body>
+</html>

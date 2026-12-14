@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.astro/
+.env
+.env.*
+!.env.example
+.vercel/
+.netlify/
+# 빌드 시 Notion에서 내려받은 이미지 캐시
+public/notion-images/

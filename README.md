@@ -1,0 +1,129 @@
+# 🎈 팝업스토어 일정 사이트 스타터킷
+
+Notion을 CMS로 쓰는 정적 사이트입니다. (Astro + TypeScript + Tailwind CSS v4 + `@notionhq/client`)
+Notion DB에 행을 추가하고 **공개**를 체크하면, 다음 빌드 때 사이트에 반영됩니다.
+
+- 환경변수가 없으면 `src/data/mock.json` 샘플(13개)로 동작 → 바로 `npm run dev`
+- 필터(상태·분야·지역·정렬)는 바닐라 JS, 선택 상태는 URL 쿼리에 반영 (`?category=뷰티&region=성수`)
+- 분야/지역 옵션은 Notion 데이터에서 자동 추출 (하드코딩 없음)
+
+## 폴더 구조
+
+```
+src/
+  components/   PopupCard.astro, FilterChips.astro
+  layouts/      Layout.astro
+  lib/
+    notion.ts   ★ 데이터 접근 전부 (Notion API / mock / 이미지 다운로드 / 본문 변환)
+    status.ts   진행 상태·"이번 주 종료"·기간 포맷 계산
+    types.ts
+  pages/        index.astro (목록), popup/[slug].astro (상세)
+  scripts/      filters.ts (필터·정렬·URL 동기화)
+  data/         mock.json
+```
+
+---
+
+## 1. Notion DB 만들기 & Integration 연결
+
+### 1-1. 데이터베이스 만들기
+Notion에서 새 페이지를 만들고 **Database – Full page**(표)를 추가한 뒤, 아래 속성을 **이름과 타입을 똑같이** 만드세요.
+
+| 속성 이름 | 타입 | 설명 |
+|---|---|---|
+| 이름 | Title | 팝업스토어 이름 |
+| 카테고리 | Multi-select | 뷰티, 패션, 전자기기, 푸드, 캐릭터/굿즈, 라이프스타일, 기타 |
+| 지역 | Select | 성수, 한남, 압구정/청담, 홍대/연남, 잠실, 여의도, 부산, 기타 |
+| 브랜드 | Text | |
+| 시작일 | Date | |
+| 종료일 | Date | |
+| 장소 | Text | 상세 주소 |
+| 운영 시간 | Text | |
+| 입장 방식 | Select | 무료, 사전예약, 현장대기 |
+| 대표 이미지 | Files & media | 첫 번째 파일만 사용 |
+| 링크 | URL | 공식 링크 |
+| 공개 | Checkbox | **체크된 항목만** 사이트에 노출 |
+
+- 옵션 목록은 위 예시일 뿐입니다. Notion에서 옵션을 추가/삭제하면 사이트 필터에 **자동 반영**됩니다(아직 쓰이지 않은 옵션은 숨김). 옵션의 표시 순서는 Notion에 정의된 순서를 따릅니다.
+- 속성 이름을 바꾸고 싶다면 `src/lib/notion.ts` 맨 위 `PROP` 객체만 수정하세요.
+- **상세 페이지 본문**: 각 행을 열어 페이지 본문에 글/이미지/목록 등을 자유롭게 쓰면 상세 페이지에 렌더링됩니다.
+- 종료일이 비어 있으면 "계속 진행", 시작일이 비어 있으면 "이미 시작"으로 취급합니다.
+
+### 1-2. Integration 만들고 DB 연결
+1. <https://www.notion.so/my-integrations> → **New integration** → 워크스페이스 선택, 타입 *Internal* → 생성
+2. **Internal Integration Secret**을 복사 → 이것이 `NOTION_TOKEN`
+3. 위에서 만든 DB 페이지 우측 상단 `···` → **연결(Connections)** → 방금 만든 Integration 추가 ⚠️ 이 단계를 빼먹으면 `object_not_found` 오류가 납니다.
+4. DB 페이지 URL에서 ID 복사:
+   `https://www.notion.so/<워크스페이스>/`**`abcdef0123456789abcdef0123456789`**`?v=...` ← `?v=` 앞의 32자리가 `NOTION_DATABASE_ID`
+
+## 2. 환경변수 설정
+
+```bash
+cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
+```
+
+```env
+NOTION_TOKEN=secret_xxx...
+NOTION_DATABASE_ID=abcdef0123456789abcdef0123456789
+```
+
+- 토큰은 **빌드 시점(서버)에서만** 사용되고, 브라우저로 전달되지 않습니다. `.env`는 `.gitignore`에 포함되어 있으니 커밋하지 마세요.
+- 둘 중 하나라도 비어 있으면 mock 데이터로 동작합니다.
+
+## 3. 로컬 실행
+
+```bash
+npm install
+npm run dev       # http://localhost:4321  (환경변수 없으면 샘플 데이터)
+npm run build     # dist/ 정적 파일 생성
+npm run preview   # 빌드 결과 미리보기
+```
+
+- Notion 데이터를 쓸 때는 빌드/개발 서버 시작 시 이미지를 `public/notion-images/`에 내려받습니다. (Notion 이미지 URL은 약 1시간 후 만료되므로 빌드 시 로컬에 저장하는 방식입니다. 같은 이미지는 재다운로드하지 않습니다.) 데이터는 서버 시작/빌드 시 한 번 읽으므로, Notion 수정 후엔 dev 서버를 재시작하세요.
+- 샘플 데이터(`mock.json`)의 날짜는 `startOffset`/`endOffset`(오늘 기준 ±일)으로 되어 있어 항상 진행 중/예정/종료가 골고루 보입니다.
+
+## 4. Vercel 배포 & Notion 변경사항 반영
+
+> 사이트는 **정적 빌드**입니다. Notion을 수정해도 **재빌드해야** 반영되고, "진행 중/예정/종료" 상태와 "이번 주 종료" 배지도 **빌드한 날짜 기준**입니다. 따라서 주기적 재빌드를 권장합니다.
+
+### 배포
+1. 이 프로젝트를 GitHub에 push
+2. [Vercel](https://vercel.com) → **Add New → Project** → 저장소 선택 (Framework: Astro 자동 감지)
+3. **Environment Variables**에 `NOTION_TOKEN`, `NOTION_DATABASE_ID` 등록 → Deploy
+
+(Netlify도 동일: Build command `npm run build`, Publish directory `dist`, 환경변수 등록)
+
+### Notion 변경 반영 방법
+
+**A. Deploy Hook (수동/자동 트리거)**
+1. Vercel 프로젝트 → Settings → **Git → Deploy Hooks** → 이름·브랜치 지정 후 URL 생성
+2. 아래처럼 호출하면 재빌드됩니다.
+   ```bash
+   curl -X POST "https://api.vercel.com/v1/integrations/deploy/prj_xxx/yyy"
+   ```
+3. Notion 자동화(버튼 속성의 *Send webhook*, Zapier/Make 등)에 이 URL을 연결하면 "게시" 버튼 한 번으로 갱신할 수 있습니다.
+
+**B. 주기적 재빌드 (매일 날짜 상태 갱신용 — 권장)**
+GitHub Actions로 Deploy Hook을 매일 호출합니다. Hook URL을 저장소 Secret `VERCEL_DEPLOY_HOOK`으로 등록한 뒤 `.github/workflows/rebuild.yml`을 추가하세요.
+
+```yaml
+name: Daily rebuild
+on:
+  schedule:
+    - cron: '10 15 * * *'   # 매일 한국시간 00:10 (UTC 15:10)
+  workflow_dispatch:
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}"
+```
+
+## 구현 메모
+
+- **상태 계산**: `src/lib/status.ts` — 한국 시간(KST) 기준 오늘 날짜로 진행 중/예정/종료 판정. 진행 중이며 종료까지 7일 이내면 "이번 주 종료", 당일이면 "오늘 종료" 배지.
+- **필터 조합**: 분야 칩은 선택한 것 중 하나라도 포함(OR), 분야 × 지역은 AND. 상태 탭 숫자는 현재 필터 기준으로 갱신됩니다.
+- **정렬**: 종료 임박순(기본) / 오픈일순. "종료" 탭에서는 최근 종료·최근 시작 순으로 보입니다.
+- **접근성**: 모든 토글은 `<button aria-pressed>`, 키보드 포커스 링, "본문으로 건너뛰기" 링크, 카드 전체 클릭 영역은 제목 링크 하나로 통합.
+- **본문 렌더링**: `notion-to-md`로 Notion 블록 → 마크다운 → `marked`로 HTML. 본문 내 이미지도 빌드 시 로컬 저장합니다. 본문은 운영자가 작성한 신뢰된 콘텐츠로 가정하며 별도 sanitize는 하지 않습니다.
+- **Notion API 버전**: `@notionhq/client` v5(API `2025-09-03`)의 `dataSources.query`를 사용합니다. DB ID를 넣으면 첫 번째 data source를 자동으로 찾습니다.
