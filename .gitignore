@@ -8,3 +8,5 @@ dist/
 .netlify/
 # 빌드 시 Notion에서 내려받은 이미지 캐시
 public/notion-images/
+.shrimp-data/
+.mcp.json
