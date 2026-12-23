@@ -3,14 +3,23 @@
  *  - NOTION_TOKEN / NOTION_DATABASE_ID 가 있으면 Notion API (빌드 시점에만 호출)
  *  - 없으면 src/data/mock.json 샘플 데이터
  * 페이지/컴포넌트는 getPopups(), getPopupBody(), getFilterOptions()만 사용하세요.
+ *
+ * 안정성:
+ *  - 목록·본문·이미지를 로딩 단계에서 한 번에 가져옵니다(실패하면 페이지 렌더 전에 바로 빌드 실패).
+ *  - 본문 조회·이미지 다운로드는 동시 실행 개수를 제한하고, 일시적 오류는 재시도합니다.
+ *  - Notion 오류는 원인·조치 방법이 담긴 한국어 메시지로 빌드를 실패시킵니다.
+ *    (Vercel/Netlify는 실패한 빌드가 기존 배포를 교체하지 않으므로 마지막 성공본이 유지됩니다)
+ *  - NOTION_FALLBACK=snapshot 이면 실패 시 마지막 성공 스냅샷(.cache/)으로 빌드하고 경고를 크게 남깁니다.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Client } from '@notionhq/client';
 import { NotionToMarkdown } from 'notion-to-md';
 import mock from '../data/mock.json';
+import { createLimiter, HttpError, isTransient, withRetry } from './concurrency';
+import { toBuildError } from './errors';
 import { resolveSlugs } from './slug';
 import { addDays, isExpired, parseRetentionDays, todayKST } from './status';
 import type { FilterOptions, Popup } from './types';
@@ -41,7 +50,12 @@ const DATABASE_ID = env('NOTION_DATABASE_ID');
 export const usingNotion = Boolean(TOKEN && DATABASE_ID);
 
 const IMAGE_DIR = 'notion-images';
-const notion = usingNotion ? new Client({ auth: TOKEN }) : null;
+// SDK 내장 재시도: 429는 Retry-After를 따르고 5xx는 지수 백오프
+const notion = usingNotion ? new Client({ auth: TOKEN, retry: { maxRetries: 5 } }) : null;
+
+// Notion API는 평균 초당 3회 정도가 안전선. 이미지 서버는 더 여유 있지만 같이 제한
+const imageLimit = createLimiter(4);
+const bodyLimit = createLimiter(3);
 
 // ---------------------------------------------------------------- 이미지
 /** Notion 이미지는 URL이 1시간 뒤 만료 → 빌드 때 public/ 으로 저장하고 로컬 경로를 반환 */
@@ -55,14 +69,27 @@ async function downloadImage(url: string): Promise<string | null> {
     const dir = path.join(process.cwd(), 'public', IMAGE_DIR);
     const file = path.join(dir, fileName);
     if (!existsSync(file)) {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      await mkdir(dir, { recursive: true });
-      await writeFile(file, Buffer.from(await res.arrayBuffer()));
+      await imageLimit(() =>
+        withRetry(
+          async () => {
+            const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+            if (!res.ok) throw new HttpError(res.status);
+            await mkdir(dir, { recursive: true });
+            // 임시 파일에 쓴 뒤 이름 변경 → 중간에 끊겨도 깨진 이미지가 캐시로 남지 않음
+            const tmp = `${file}.${process.pid}.tmp`;
+            await writeFile(tmp, Buffer.from(await res.arrayBuffer()));
+            await rename(tmp, file);
+          },
+          {
+            shouldRetry: isTransient,
+            onRetry: (e, n, ms) => console.warn(`[notion] 이미지 다운로드 재시도 ${n}회 (${ms}ms 후): ${(e as Error).message}`),
+          },
+        ),
+      );
     }
     return `/${IMAGE_DIR}/${fileName}`;
   } catch (e) {
-    console.warn(`[notion] 이미지 다운로드 실패: ${(e as Error).message}`);
+    console.warn(`[notion] 이미지 다운로드 실패(이미지 없이 계속): ${(e as Error).message}`);
     return null;
   }
 }
@@ -110,6 +137,22 @@ interface Loaded {
   popups: Popup[];
   /** Notion select 옵션 순서 (mock이면 비어 있음) */
   schemaOrder: FilterOptions;
+  /** 상세 본문 마크다운 (popup.id → markdown) */
+  bodies: Record<string, string>;
+}
+
+/** 상세 본문(마크다운). Notion 페이지 블록 → notion-to-md, 본문 속 이미지도 로컬로 저장 */
+async function fetchBody(pageId: string): Promise<string> {
+  const n2m = new NotionToMarkdown({ notionClient: notion! });
+  const blocks = await n2m.pageToMarkdown(pageId);
+  let md = n2m.toMarkdownString(blocks).parent ?? '';
+  // ![alt](https://...notion 임시 URL) → 로컬 경로로 치환
+  const imgs = [...md.matchAll(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g)];
+  for (const [full, alt, url] of imgs) {
+    const local = await downloadImage(url);
+    md = md.replace(full, local ? `![${alt}](${local})` : '');
+  }
+  return md;
 }
 
 async function loadFromNotion(): Promise<Loaded> {
@@ -139,12 +182,17 @@ async function loadFromNotion(): Promise<Loaded> {
   const names = (key: string, kind: 'select' | 'multi_select'): string[] =>
     (ds.properties?.[key]?.[kind]?.options ?? []).map((o: any) => o.name);
 
+  // 본문도 여기서 미리 가져옴: 문제가 있으면 페이지 렌더 전에 한 번에 실패하고, 스냅샷에도 포함할 수 있음
+  const bodies: Record<string, string> = {};
+  await Promise.all(popups.map((p) => bodyLimit(async () => { bodies[p.id] = await fetchBody(p.id); })));
+
   return {
     popups,
     schemaOrder: {
       categories: names(PROP.category, 'multi_select'),
       regions: names(PROP.region, 'select'),
     },
+    bodies,
   };
 }
 
@@ -166,12 +214,74 @@ function loadFromMock(): Loaded {
     image: m.image ?? null,
     link: m.link ?? null,
   }));
-  return { popups, schemaOrder: { categories: [], regions: [] } };
+  const bodies = Object.fromEntries(popups.map((p, i) => [p.id, ((mock.popups as any[])[i].body as string) ?? '']));
+  return { popups, schemaOrder: { categories: [], regions: [] }, bodies };
 }
 
 // 한 번의 빌드 안에서 여러 페이지가 호출해도 API는 한 번만 부르도록 캐시
 let cache: Promise<Loaded> | null = null;
-const load = () => (cache ??= (usingNotion ? loadFromNotion() : Promise.resolve(loadFromMock())).then(dropExpired));
+const load = () => (cache ??= (usingNotion ? loadNotionOrFallback() : Promise.resolve(loadFromMock())).then(dropExpired));
+
+// ---------------------------------------------------------- 실패 처리 / 스냅샷
+const SNAPSHOT_FILE = path.join(process.cwd(), '.cache', 'notion-snapshot.json');
+const SNAPSHOT_MAX_AGE_DAYS = 7;
+
+async function saveSnapshot(loaded: Loaded) {
+  try {
+    await mkdir(path.dirname(SNAPSHOT_FILE), { recursive: true });
+    const tmp = `${SNAPSHOT_FILE}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify({ savedAt: new Date().toISOString(), loaded }));
+    await rename(tmp, SNAPSHOT_FILE);
+  } catch (e) {
+    console.warn(`[notion] 스냅샷 저장 실패(빌드는 계속): ${(e as Error).message}`);
+  }
+}
+
+async function loadSnapshot(): Promise<{ savedAt: Date; loaded: Loaded } | null> {
+  try {
+    const raw = JSON.parse(await readFile(SNAPSHOT_FILE, 'utf8'));
+    const savedAt = new Date(raw.savedAt);
+    const ageDays = (Date.now() - savedAt.getTime()) / 86_400_000;
+    if (!raw.loaded?.popups || Number.isNaN(ageDays) || ageDays > SNAPSHOT_MAX_AGE_DAYS) return null;
+    const loaded: Loaded = raw.loaded;
+    // 이미지 파일이 사라진 항목은 플레이스홀더로
+    loaded.popups = loaded.popups.map((p) =>
+      p.image && !existsSync(path.join(process.cwd(), 'public', p.image)) ? { ...p, image: null } : p,
+    );
+    return { savedAt, loaded };
+  } catch {
+    return null;
+  }
+}
+
+/** 빌드 로그에서 눈에 띄도록 크게 경고 (GitHub Actions면 주석으로도 표시) */
+function alertFallback(message: string, detail: string) {
+  const bar = '='.repeat(72);
+  console.error(`\n${bar}\n⚠️  [notion] ${message}\n${detail}\n${bar}\n`);
+  if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Notion 데이터 폴백::${message}`);
+}
+
+async function loadNotionOrFallback(): Promise<Loaded> {
+  try {
+    const loaded = await loadFromNotion();
+    await saveSnapshot(loaded);
+    return loaded;
+  } catch (e) {
+    const failure = toBuildError(e);
+    if (env('NOTION_FALLBACK') === 'snapshot') {
+      const snap = await loadSnapshot();
+      if (snap) {
+        alertFallback(
+          `Notion를 불러오지 못해 ${snap.savedAt.toISOString()} 의 마지막 성공 데이터로 빌드합니다. 사이트 내용이 최신이 아닐 수 있습니다.`,
+          failure.message,
+        );
+        return snap.loaded;
+      }
+      console.error(`[notion] NOTION_FALLBACK=snapshot 이지만 사용할 수 있는 스냅샷이 없습니다(없거나 ${SNAPSHOT_MAX_AGE_DAYS}일 초과).`);
+    }
+    throw failure;
+  }
+}
 
 /** 종료 후 ENDED_RETENTION_DAYS(기본 30일)가 지난 팝업은 목록·상세 모두에서 제외 (-1이면 무제한) */
 function dropExpired(loaded: Loaded): Loaded {
@@ -204,26 +314,7 @@ export async function getFilterOptions(): Promise<FilterOptions> {
   };
 }
 
-const bodyCache = new Map<string, Promise<string>>();
-
-/** 상세 본문(마크다운). Notion 페이지 블록 → notion-to-md, 본문 속 이미지도 로컬로 저장 */
-export function getPopupBody(popup: Popup): Promise<string> {
-  if (!bodyCache.has(popup.id)) {
-    bodyCache.set(popup.id, (async () => {
-      if (!usingNotion) {
-        return ((mock.popups as any[]).find((m) => m.slug === popup.slug)?.body as string) ?? '';
-      }
-      const n2m = new NotionToMarkdown({ notionClient: notion! });
-      const blocks = await n2m.pageToMarkdown(popup.id);
-      let md = n2m.toMarkdownString(blocks).parent ?? '';
-      // ![alt](https://...notion 임시 URL) → 로컬 경로로 치환
-      const imgs = [...md.matchAll(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g)];
-      for (const [full, alt, url] of imgs) {
-        const local = await downloadImage(url);
-        md = md.replace(full, local ? `![${alt}](${local})` : '');
-      }
-      return md;
-    })());
-  }
-  return bodyCache.get(popup.id)!;
+/** 상세 본문(마크다운). 로딩 단계에서 이미 가져온 값을 반환 */
+export async function getPopupBody(popup: Popup): Promise<string> {
+  return (await load()).bodies[popup.id] ?? '';
 }

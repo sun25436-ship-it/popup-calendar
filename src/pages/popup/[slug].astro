@@ -1,5 +1,6 @@
 ---
 import { marked } from 'marked';
+import { sanitizeBodyHtml } from '../../lib/sanitize';
 import Layout from '../../layouts/Layout.astro';
 import { getPopups, getPopupBody } from '../../lib/notion';
 import { formatPeriod, getStatus, isEndingThisWeek, todayKST } from '../../lib/status';
@@ -14,8 +15,8 @@ const { popup } = Astro.props as { popup: Popup };
 const today = todayKST();
 const status = getStatus(popup, today);
 const ending = isEndingThisWeek(popup, today);
-// Notion 블록 → 마크다운 → HTML (본문은 사이트 운영자가 작성한 신뢰된 콘텐츠로 가정)
-const bodyHtml = await marked.parse(await getPopupBody(popup));
+// Notion 블록 → 마크다운 → HTML → 허용 목록 기반 sanitize (스크립트·이벤트 속성·위험한 링크 제거)
+const bodyHtml = sanitizeBodyHtml(await marked.parse(await getPopupBody(popup)));
 
 const rows: [string, string | null][] = [
   ['일정', formatPeriod(popup)],
