@@ -1,6 +1,7 @@
 ---
 import type { Popup, PopupStatus } from '../lib/types';
 import { daysUntilEnd, formatPeriod } from '../lib/status';
+import { normalizeText } from '../lib/search';
 
 interface Props { popup: Popup; status: PopupStatus; endingThisWeek: boolean; today: string }
 const { popup, status, endingThisWeek, today } = Astro.props;
@@ -12,6 +13,7 @@ const hue = [...popup.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7
   class="group relative overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition hover:shadow-md focus-within:ring-2 focus-within:ring-indigo-600"
   data-card
   data-status={status}
+  data-search={normalizeText(`${popup.name} ${popup.brand}`)}
   data-categories={JSON.stringify(popup.categories)}
   data-region={popup.region ?? ''}
   data-start={popup.startDate ?? ''}

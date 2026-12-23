@@ -26,6 +26,18 @@ const tabs: { key: PopupStatus; label: string }[] = [
   )}
 
   <section aria-label="필터" class="space-y-3" id="filters">
+    <div role="search">
+      <label for="q" class="sr-only">팝업스토어 이름·브랜드 검색</label>
+      <input
+        id="q"
+        type="search"
+        autocomplete="off"
+        maxlength="100"
+        placeholder="이름·브랜드로 검색"
+        class="w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm placeholder:text-zinc-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:max-w-sm"
+      />
+    </div>
+
     <div role="group" aria-label="진행 상태" class="flex gap-1 rounded-xl bg-zinc-200/70 p-1 sm:inline-flex">
       {tabs.map((t) => (
         <button type="button" data-status-tab={t.key} aria-pressed="false" class="flex-1 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold text-zinc-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 aria-pressed:bg-white aria-pressed:text-zinc-900 aria-pressed:shadow-sm sm:flex-none">
@@ -55,7 +67,7 @@ const tabs: { key: PopupStatus; label: string }[] = [
     {items.map(({ popup, status, ending }) => <PopupCard popup={popup} status={status} endingThisWeek={ending} today={today} />)}
   </ul>
 
-  <p id="empty" hidden class="mt-10 rounded-xl border border-dashed border-zinc-300 bg-white p-10 text-center text-zinc-500">조건에 맞는 팝업스토어가 없어요. 필터를 해제해 보세요.</p>
+  <p id="empty" hidden class="mt-10 rounded-xl border border-dashed border-zinc-300 bg-white p-10 text-center text-zinc-500">조건에 맞는 팝업스토어가 없어요. 검색어나 필터를 바꿔 보세요.</p>
 </Layout>
 
 <script>
