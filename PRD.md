@@ -111,7 +111,7 @@
 
 **P1 — 품질 개선**
 - ⏭️ 이미지 최적화 (리사이즈, WebP/AVIF, `width/height`로 레이아웃 시프트 방지) — 현재 원본 저장
-- ⚠️ 일일 재빌드 GitHub Actions 워크플로 추가됨 (`rebuild.yml`, 스케줄 KST 00:10). 시크릿 등록 후 실제 실행 확인은 미검증
+- ✅ 일일 재빌드 GitHub Actions 워크플로 (`rebuild.yml`, 스케줄 KST 00:10). 2026-12-23 `workflow_dispatch` 수동 실행 성공, Vercel 재배포 확인 (스케줄 실행은 첫 00:10 이후 확인 필요)
 
 **P2 — 확장**
 - ⏭️ 지도 보기 / 장소 좌표, 캘린더(월간) 뷰
