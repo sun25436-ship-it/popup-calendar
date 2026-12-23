@@ -12,3 +12,6 @@ public/notion-images/
 .mcp.json
 # 마지막 성공 Notion 데이터 스냅샷 (NOTION_FALLBACK=snapshot)
 .cache/
+
+.vercel
+.env*

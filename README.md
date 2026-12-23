@@ -108,20 +108,18 @@ npm run preview   # 빌드 결과 미리보기
 3. Notion 자동화(버튼 속성의 *Send webhook*, Zapier/Make 등)에 이 URL을 연결하면 "게시" 버튼 한 번으로 갱신할 수 있습니다.
 
 **B. 주기적 재빌드 (매일 날짜 상태 갱신용 — 권장)**
-GitHub Actions로 Deploy Hook을 매일 호출합니다. Hook URL을 저장소 Secret `VERCEL_DEPLOY_HOOK`으로 등록한 뒤 `.github/workflows/rebuild.yml`을 추가하세요.
+저장소에 `.github/workflows/rebuild.yml`이 들어 있어, 매일 한국시간 00:10에 Deploy Hook을 호출해 재빌드합니다. 사용하려면 Hook URL을 GitHub Secret으로 등록하세요.
 
-```yaml
-name: Daily rebuild
-on:
-  schedule:
-    - cron: '10 15 * * *'   # 매일 한국시간 00:10 (UTC 15:10)
-  workflow_dispatch:
-jobs:
-  rebuild:
-    runs-on: ubuntu-latest
-    steps:
-      - run: curl -fsS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}"
-```
+1. 위 A단계에서 만든 Deploy Hook URL을 복사합니다. (Netlify: Site configuration → Build & deploy → Build hooks)
+2. GitHub 저장소 → **Settings → Secrets and variables → Actions → New repository secret**
+   - Name: `DEPLOY_HOOK_URL` (정확히 이 이름)
+   - Secret: 복사한 Hook URL
+3. 저장소 **Actions** 탭 → **Daily rebuild** → **Run workflow**로 한 번 수동 실행해 초록색(성공)인지 확인합니다.
+
+- Hook URL은 비밀번호처럼 취급하세요(아는 사람은 누구나 재빌드를 일으킬 수 있습니다). 코드·README·이슈에 붙여 넣지 마세요.
+- 시크릿이 없으면 워크플로가 "DEPLOY_HOOK_URL 시크릿이 없습니다"라는 오류로 실패해 알려 줍니다.
+- GitHub 스케줄 실행은 몇 분~수십 분 늦을 수 있고, 공개 저장소는 60일간 활동이 없으면 스케줄이 자동으로 꺼집니다(Actions 탭에서 다시 켤 수 있음).
+- 실행 시각을 바꾸려면 워크플로의 `cron`(UTC 기준)을 수정하세요. 한국시간 = UTC + 9시간.
 
 ## 구현 메모
 

@@ -106,7 +106,7 @@
 - [x] 빌드 실패 시 마지막 성공 데이터 폴백/알림 (기본: 명확한 메시지로 실패 → 호스트가 기존 배포 유지, 선택: `NOTION_FALLBACK=snapshot`)
 - [x] 본문/이미지 다운로드 동시성 제한·재시도 (큰 DB 대응)
 - [x] 본문 HTML sanitize
-- [ ] 일일 재빌드 GitHub Actions 워크플로(`.github/workflows/rebuild.yml`) 실제 추가
+- [x] 일일 재빌드 GitHub Actions 워크플로(`.github/workflows/rebuild.yml`) 실제 추가 (시크릿 `DEPLOY_HOOK_URL` 등록 후 `workflow_dispatch` 성공 확인은 남음)
 
 **4-3. 확장 기능 (P2, 선택)**
 - [ ] 캘린더 추가(.ics), 공유 버튼
