@@ -24,9 +24,32 @@ const rows: [string, string | null][] = [
   ['운영 시간', popup.hours || null],
   ['입장 방식', popup.entry],
 ];
+// 검색엔진용 Event 구조화 데이터 (값이 있는 항목만 포함)
+const site = Astro.site ?? Astro.url;
+const jsonLd: Record<string, unknown> = {
+  '@context': 'https://schema.org',
+  '@type': 'Event',
+  name: popup.name,
+  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+  eventStatus: 'https://schema.org/EventScheduled',
+  ...(popup.startDate && { startDate: popup.startDate }),
+  ...(popup.endDate && { endDate: popup.endDate }),
+  ...((popup.location || popup.region) && {
+    location: {
+      '@type': 'Place',
+      name: popup.location || popup.region,
+      address: { '@type': 'PostalAddress', addressCountry: 'KR', ...(popup.region && { addressRegion: popup.region }), streetAddress: popup.location || popup.region },
+    },
+  }),
+  ...(popup.image && { image: [new URL(popup.image, site).href] }),
+  ...(popup.brand && { organizer: { '@type': 'Organization', name: popup.brand } }),
+  url: new URL(Astro.url.pathname, site).href,
+  ...(popup.link && { sameAs: popup.link }),
+  description: `${popup.brand} ${popup.name} 팝업스토어 일정과 장소`.trim(),
+};
 const statusLabel = { active: '진행 중', upcoming: '오픈 예정', ended: '종료' }[status];
 ---
-<Layout title={`${popup.name} | 팝업스토어 캘린더`} description={`${popup.brand} ${popup.name} 팝업스토어 일정과 장소`}>
+<Layout title={`${popup.name} | 팝업스토어 캘린더`} description={`${popup.brand} ${popup.name} 팝업스토어 일정과 장소`} image={popup.image} {jsonLd}>
   <a href="/" class="inline-block rounded text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">← 목록으로</a>
 
   <article class="mt-4 grid gap-8 lg:grid-cols-2">

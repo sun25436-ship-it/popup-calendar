@@ -1,7 +1,21 @@
 ---
 import '../styles/global.css';
-interface Props { title?: string; description?: string }
-const { title = '팝업스토어 일정', description = '지금 열려 있는 팝업스토어를 한눈에' } = Astro.props;
+interface Props {
+  title?: string;
+  description?: string;
+  /** 사이트 기준 경로(/notion-images/…) 또는 절대 URL. 없으면 og:image 생략 */
+  image?: string | null;
+  /** 검색 결과에서 제외(404 등) */
+  noindex?: boolean;
+  /** 페이지별 구조화 데이터(JSON-LD 객체) */
+  jsonLd?: Record<string, unknown>;
+}
+const { title = '팝업스토어 일정', description = '지금 열려 있는 팝업스토어를 한눈에', image = null, noindex = false, jsonLd } = Astro.props;
+// canonical은 쿼리(?status= 등 필터 상태)를 제외한 경로 기준
+const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
+const ogImage = image ? new URL(image, Astro.site ?? Astro.url).href : null;
+// </script> 조기 종료 방지
+const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 ---
 <!doctype html>
 <html lang="ko">
@@ -10,6 +24,20 @@ const { title = '팝업스토어 일정', description = '지금 열려 있는 �
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="팝업스토어 캘린더" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    {ogImage && <meta property="og:image" content={ogImage} />}
+    <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {ogImage && <meta name="twitter:image" content={ogImage} />}
+    {jsonLdText && <script type="application/ld+json" set:html={jsonLdText} />}
     <title>{title}</title>
   </head>
   <body class="min-h-screen bg-zinc-50 text-zinc-900 antialiased">
