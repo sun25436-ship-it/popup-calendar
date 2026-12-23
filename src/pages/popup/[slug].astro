@@ -55,7 +55,7 @@ const statusLabel = { active: '진행 중', upcoming: '오픈 예정', ended: '�
   <article class="mt-4 grid gap-8 lg:grid-cols-2">
     <div class="overflow-hidden rounded-2xl bg-zinc-100">
       {popup.image
-        ? <img src={popup.image} alt={`${popup.name} 대표 이미지`} class="h-full w-full object-cover" />
+        ? <img src={popup.image} width={popup.imageWidth ?? undefined} height={popup.imageHeight ?? undefined} fetchpriority="high" decoding="async" alt={`${popup.name} 대표 이미지`} class="h-full w-full object-cover" />
         : <div class="flex aspect-[4/3] items-center justify-center text-6xl font-black text-zinc-300" aria-hidden="true">{popup.name.slice(0, 1)}</div>}
     </div>
 

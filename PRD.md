@@ -110,7 +110,7 @@
 - ⚠️ `astro check`는 추가됨(`npm run check`), CI(빌드·타입체크)는 미구성
 
 **P1 — 품질 개선**
-- ⏭️ 이미지 최적화 (리사이즈, WebP/AVIF, `width/height`로 레이아웃 시프트 방지) — 현재 원본 저장
+- ✅ 이미지 최적화: 빌드 시 sharp로 리사이즈(최대 1200px)·WebP 변환, 카드용 480px 썸네일(`srcset`), `width/height` 지정. 변환 불가(svg 등)·실패 시 원본 저장. AVIF는 미적용. 실제 사진 기준 용량 감소·CLS는 Lighthouse로 측정 예정
 - ✅ 일일 재빌드 GitHub Actions 워크플로 (`rebuild.yml`, 스케줄 KST 00:10). 2026-12-23 `workflow_dispatch` 수동 실행 성공, Vercel 재배포 확인 (스케줄 실행은 첫 00:10 이후 확인 필요)
 
 **P2 — 확장**

@@ -17,9 +17,11 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Client } from '@notionhq/client';
 import { NotionToMarkdown } from 'notion-to-md';
+import sharp from 'sharp';
 import mock from '../data/mock.json';
 import { createLimiter, HttpError, isTransient, withRetry } from './concurrency';
 import { toBuildError } from './errors';
+import { isOptimizable, optimizeImage, thumbPath } from './image';
 import { resolveSlugs } from './slug';
 import { addDays, isExpired, parseRetentionDays, todayKST } from './status';
 import type { FilterOptions, Popup } from './types';
@@ -58,36 +60,72 @@ const imageLimit = createLimiter(4);
 const bodyLimit = createLimiter(3);
 
 // ---------------------------------------------------------------- 이미지
-/** Notion 이미지는 URL이 1시간 뒤 만료 → 빌드 때 public/ 으로 저장하고 로컬 경로를 반환 */
-async function downloadImage(url: string): Promise<string | null> {
+export interface LocalImage {
+  /** 사이트 기준 경로 (/notion-images/xxx.webp) */
+  src: string;
+  /** 최적화한 이미지만 값이 있음 (없으면 원본 그대로 저장한 것) */
+  width: number | null;
+  height: number | null;
+}
+
+/** 임시 파일에 쓴 뒤 이름 변경 → 중간에 끊겨도 깨진 이미지가 캐시로 남지 않음 */
+async function writeAtomic(file: string, data: Buffer) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  await writeFile(tmp, data);
+  await rename(tmp, file);
+}
+
+/**
+ * Notion 이미지는 URL이 1시간 뒤 만료 → 빌드 때 public/ 으로 저장하고 로컬 경로를 반환.
+ * 래스터 이미지는 리사이즈·WebP로 최적화(원본 + 카드용 썸네일)하고, 최적화할 수 없으면 원본을 그대로 저장한다.
+ */
+async function downloadImage(url: string): Promise<LocalImage | null> {
   try {
     const u = new URL(url);
     // 서명 쿼리(?X-Amz-...)를 뺀 경로로 해시 → 같은 이미지는 재다운로드 하지 않음
     const hash = createHash('sha1').update(u.origin + u.pathname).digest('hex').slice(0, 16);
     const ext = path.extname(u.pathname).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.jpg';
-    const fileName = `${hash}${ext}`;
     const dir = path.join(process.cwd(), 'public', IMAGE_DIR);
-    const file = path.join(dir, fileName);
-    if (!existsSync(file)) {
-      await imageLimit(() =>
-        withRetry(
-          async () => {
-            const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-            if (!res.ok) throw new HttpError(res.status);
-            await mkdir(dir, { recursive: true });
-            // 임시 파일에 쓴 뒤 이름 변경 → 중간에 끊겨도 깨진 이미지가 캐시로 남지 않음
-            const tmp = `${file}.${process.pid}.tmp`;
-            await writeFile(tmp, Buffer.from(await res.arrayBuffer()));
-            await rename(tmp, file);
-          },
-          {
-            shouldRetry: isTransient,
-            onRetry: (e, n, ms) => console.warn(`[notion] 이미지 다운로드 재시도 ${n}회 (${ms}ms 후): ${(e as Error).message}`),
-          },
-        ),
-      );
+    const optimizedName = `${hash}.webp`;
+    const optimizedFile = path.join(dir, optimizedName);
+    const thumbFile = path.join(dir, thumbPath(`/${optimizedName}`).slice(1));
+    const rawName = `${hash}${ext}`;
+    const rawFile = path.join(dir, rawName);
+
+    // 캐시 확인: 최적화본(원본+썸네일)이 있으면 크기만 읽고, 원본 저장본이 있으면 그대로 사용
+    if (existsSync(optimizedFile) && existsSync(thumbFile)) {
+      const { width, height } = await sharp(optimizedFile).metadata();
+      return { src: `/${IMAGE_DIR}/${optimizedName}`, width: width ?? null, height: height ?? null };
     }
-    return `/${IMAGE_DIR}/${fileName}`;
+    if (!isOptimizable(ext) && existsSync(rawFile)) return { src: `/${IMAGE_DIR}/${rawName}`, width: null, height: null };
+
+    return await imageLimit(() =>
+      withRetry(
+        async () => {
+          const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+          if (!res.ok) throw new HttpError(res.status);
+          const data = Buffer.from(await res.arrayBuffer());
+          await mkdir(dir, { recursive: true });
+          if (isOptimizable(ext)) {
+            try {
+              const o = await optimizeImage(data);
+              await writeAtomic(thumbFile, o.thumb);
+              await writeAtomic(optimizedFile, o.full); // 마지막에 써서, 이 파일이 있으면 썸네일도 있음
+              return { src: `/${IMAGE_DIR}/${optimizedName}`, width: o.width, height: o.height };
+            } catch (e) {
+              // 변환 실패(손상·미지원 형식)는 재시도해도 같으므로 원본을 그대로 저장
+              console.warn(`[notion] 이미지 최적화 실패(원본 그대로 사용): ${(e as Error).message}`);
+            }
+          }
+          await writeAtomic(rawFile, data);
+          return { src: `/${IMAGE_DIR}/${rawName}`, width: null, height: null };
+        },
+        {
+          shouldRetry: isTransient,
+          onRetry: (e, n, ms) => console.warn(`[notion] 이미지 다운로드 재시도 ${n}회 (${ms}ms 후): ${(e as Error).message}`),
+        },
+      ),
+    );
   } catch (e) {
     console.warn(`[notion] 이미지 다운로드 실패(이미지 없이 계속): ${(e as Error).message}`);
     return null;
@@ -103,6 +141,7 @@ async function toPopup(page: any): Promise<Popup> {
   const file = p[PROP.image]?.files?.[0];
   const fileUrl: string | undefined = file?.file?.url ?? file?.external?.url;
   const id = String(page.id).replaceAll('-', '');
+  const image = fileUrl ? await downloadImage(fileUrl) : null;
   return {
     id,
     // 기본은 페이지 ID. 선택 속성 '슬러그'가 유효하면 loadFromNotion에서 resolveSlugs로 교체(중복 검사 포함)
@@ -116,7 +155,9 @@ async function toPopup(page: any): Promise<Popup> {
     location: plain(p[PROP.location]?.rich_text),
     hours: plain(p[PROP.hours]?.rich_text),
     entry: p[PROP.entry]?.select?.name ?? null,
-    image: fileUrl ? await downloadImage(fileUrl) : null,
+    image: image?.src ?? null,
+    imageWidth: image?.width ?? null,
+    imageHeight: image?.height ?? null,
     link: p[PROP.link]?.url ?? null,
   };
 }
@@ -141,6 +182,8 @@ interface Loaded {
   bodies: Record<string, string>;
 }
 
+const escapeAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 /** 상세 본문(마크다운). Notion 페이지 블록 → notion-to-md, 본문 속 이미지도 로컬로 저장 */
 async function fetchBody(pageId: string): Promise<string> {
   const n2m = new NotionToMarkdown({ notionClient: notion! });
@@ -150,7 +193,11 @@ async function fetchBody(pageId: string): Promise<string> {
   const imgs = [...md.matchAll(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g)];
   for (const [full, alt, url] of imgs) {
     const local = await downloadImage(url);
-    md = md.replace(full, local ? `![${alt}](${local})` : '');
+    // 크기를 아는 이미지는 width/height가 있는 <img>로 (본문 로딩 중 레이아웃 시프트 방지). sanitize가 허용하는 속성만 사용
+    const html = local?.width && local.height
+      ? `<img src="${local.src}" alt="${escapeAttr(alt)}" width="${local.width}" height="${local.height}">`
+      : local ? `![${alt}](${local.src})` : '';
+    md = md.replace(full, () => html);
   }
   return md;
 }

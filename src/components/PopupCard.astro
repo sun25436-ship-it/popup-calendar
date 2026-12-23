@@ -2,6 +2,7 @@
 import type { Popup, PopupStatus } from '../lib/types';
 import { daysUntilEnd, formatPeriod } from '../lib/status';
 import { normalizeText } from '../lib/search';
+import { FULL_WIDTH, THUMB_WIDTH, thumbPath } from '../lib/image';
 
 interface Props { popup: Popup; status: PopupStatus; endingThisWeek: boolean; today: string }
 const { popup, status, endingThisWeek, today } = Astro.props;
@@ -21,7 +22,13 @@ const hue = [...popup.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7
 >
   <div class="relative aspect-[4/3] overflow-hidden bg-zinc-100">
     {popup.image ? (
-      <img src={popup.image} alt="" loading="lazy" class="h-full w-full object-cover transition group-hover:scale-105" />
+      <img
+        src={popup.imageWidth ? thumbPath(popup.image) : popup.image}
+        srcset={popup.imageWidth ? `${thumbPath(popup.image)} ${Math.min(THUMB_WIDTH, popup.imageWidth)}w, ${popup.image} ${Math.min(FULL_WIDTH, popup.imageWidth)}w` : undefined}
+        sizes={popup.imageWidth ? '(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 100vw' : undefined}
+        width={popup.imageWidth ?? undefined}
+        height={popup.imageHeight ?? undefined}
+        alt="" loading="lazy" decoding="async" class="h-full w-full object-cover transition group-hover:scale-105" />
     ) : (
       <div class="flex h-full w-full items-center justify-center text-5xl font-black text-white/90" style={`background:linear-gradient(135deg,hsl(${hue} 70% 60%),hsl(${(hue + 50) % 360} 70% 50%))`} aria-hidden="true">{popup.name.slice(0, 1)}</div>
     )}
