@@ -131,7 +131,7 @@
 ### 할 작업
 **최적화**
 - [x] 이미지 최적화: 리사이즈, WebP, `width/height` 지정으로 레이아웃 시프트 방지 (AVIF는 미적용, 효과는 Lighthouse 측정 때 확인)
-- [ ] Lighthouse 측정 및 개선 (성능 90+, 접근성 95+)
+- [x] Lighthouse 측정 (2026-12-23, 프로덕션 모바일): 목록 성능 100·접근성 100·SEO 100·CLS 0, 상세 성능 96. 상세의 접근성 91/SEO 92는 테스트 행 본문의 alt 없는 `<img>` 때문이라 sanitize에서 빈 alt를 보장하도록 수정(재측정 필요)
 - [ ] 접근성 점검: 스크린리더 실사용, 색 대비
 - [ ] 항목 수백 건 초과 시 분할 로딩/페이지네이션 필요 여부 판단
 
@@ -140,7 +140,7 @@
 - [ ] 상세 페이지 구조화 데이터(`Event` JSON-LD)
 
 **CI / 배포**
-- [ ] CI 구성: `astro check` + `astro build` (PR마다 실행)
+- [x] CI 구성: `astro check` + 테스트 + `astro build` (`.github/workflows/ci.yml`, PR·main push마다 실행. 첫 실행 결과는 push 후 확인)
 - [ ] Vercel(또는 Netlify) 배포, 환경변수 등록, 커스텀 도메인
 - [ ] Deploy Hook 연결 (Notion 버튼/자동화 → 재빌드) 및 일일 재빌드 운영 확인
 - [ ] README 최종 정리, 첫 배포까지 5분 이내 가이드 검증

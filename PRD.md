@@ -107,7 +107,7 @@
 - ⏭️ 브라우저 동작 확인 (필터·탭·정렬·모바일 레이아웃·키보드 조작)
 - ⏭️ SEO/공유: OG 이미지·메타, `sitemap.xml`, `robots.txt`, `site` 설정, 상세 페이지 구조화 데이터(Event)
 - ✅ 404 페이지, favicon (완료)
-- ⚠️ `astro check`는 추가됨(`npm run check`), CI(빌드·타입체크)는 미구성
+- ⚠️ `astro check`(`npm run check`)와 CI(`ci.yml`: 타입체크·테스트·빌드) 추가됨. CI 첫 실행 결과는 push 후 확인 필요
 
 **P1 — 품질 개선**
 - ✅ 이미지 최적화: 빌드 시 sharp로 리사이즈(최대 1200px)·WebP 변환, 카드용 480px 썸네일(`srcset`), `width/height` 지정. 변환 불가(svg 등)·실패 시 원본 저장. AVIF는 미적용. 실제 사진 기준 용량 감소·CLS는 Lighthouse로 측정 예정

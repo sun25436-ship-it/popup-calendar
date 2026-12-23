@@ -33,7 +33,8 @@ const OPTIONS: sanitizeHtml.IOptions = {
         attribs: external ? { ...attribs, target: '_blank', rel: 'noopener noreferrer' } : { ...attribs, target: '', rel: '' },
       };
     },
-    img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: 'lazy' } }),
+    // alt가 없으면 빈 alt(장식 이미지)로 — 접근성 검사에서 누락으로 잡히지 않게 함
+    img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, alt: attribs.alt ?? '', loading: 'lazy' } }),
   },
 };
 

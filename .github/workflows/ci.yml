@@ -1,0 +1,30 @@
+# PR과 main push마다 타입 체크·테스트·빌드를 실행합니다. (Notion 토큰 없이 샘플 데이터로 빌드)
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      # NOTION_TOKEN을 일부러 넘기지 않음 → mock.json 샘플로 빌드해 코드 자체만 검증
+      - run: npm run build

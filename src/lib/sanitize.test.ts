@@ -63,4 +63,9 @@ describe('sanitizeBodyHtml: 링크 처리', () => {
     const html = sanitizeBodyHtml('<a href="/popup/abc">x</a>');
     expect(html).not.toContain('target=');
   });
+
+  it('alt가 없는 이미지에는 빈 alt를 넣고, 있는 alt는 유지한다', () => {
+    expect(sanitizeBodyHtml('<img src="https://a.test/a.png">')).toContain('alt=""');
+    expect(sanitizeBodyHtml('<img src="https://a.test/a.png" alt="설명">')).toContain('alt="설명"');
+  });
 });
