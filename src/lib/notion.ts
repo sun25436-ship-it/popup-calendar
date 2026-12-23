@@ -11,7 +11,8 @@ import path from 'node:path';
 import { Client } from '@notionhq/client';
 import { NotionToMarkdown } from 'notion-to-md';
 import mock from '../data/mock.json';
-import { addDays, todayKST } from './status';
+import { resolveSlugs } from './slug';
+import { addDays, isExpired, parseRetentionDays, todayKST } from './status';
 import type { FilterOptions, Popup } from './types';
 
 /** Notion DB 속성 이름. DB에서 이름을 바꿨다면 여기만 수정하세요. */
@@ -28,6 +29,8 @@ const PROP = {
   image: '대표 이미지',
   link: '링크',
   published: '공개',
+  /** 선택 속성(Rich text). 없거나 비어 있으면 페이지 ID를 URL로 사용 */
+  slug: '슬러그',
 } as const;
 
 const env = (key: string): string | undefined =>
@@ -75,7 +78,8 @@ async function toPopup(page: any): Promise<Popup> {
   const id = String(page.id).replaceAll('-', '');
   return {
     id,
-    slug: id, // 한글 제목은 URL 안전성이 떨어져 페이지 ID를 slug로 사용
+    // 기본은 페이지 ID. 선택 속성 '슬러그'가 유효하면 loadFromNotion에서 resolveSlugs로 교체(중복 검사 포함)
+    slug: id,
     name: plain(p[PROP.name]?.title) || '(제목 없음)',
     categories: (p[PROP.category]?.multi_select ?? []).map((o: any) => o.name),
     region: p[PROP.region]?.select?.name ?? null,
@@ -127,6 +131,8 @@ async function loadFromNotion(): Promise<Loaded> {
   } while (cursor);
 
   const popups = await Promise.all(pages.map(toPopup));
+  const slugs = resolveSlugs(pages.map((pg, i) => ({ id: popups[i].id, slug: plain(pg.properties[PROP.slug]?.rich_text) })));
+  popups.forEach((p, i) => (p.slug = slugs[i]));
 
   // 드롭다운 옵션 순서를 Notion에 정의된 그대로 사용하기 위해 스키마 조회
   const ds: any = await client.dataSources.retrieve({ data_source_id: dsId });
@@ -165,7 +171,14 @@ function loadFromMock(): Loaded {
 
 // 한 번의 빌드 안에서 여러 페이지가 호출해도 API는 한 번만 부르도록 캐시
 let cache: Promise<Loaded> | null = null;
-const load = () => (cache ??= usingNotion ? loadFromNotion() : Promise.resolve(loadFromMock()));
+const load = () => (cache ??= (usingNotion ? loadFromNotion() : Promise.resolve(loadFromMock())).then(dropExpired));
+
+/** 종료 후 ENDED_RETENTION_DAYS(기본 30일)가 지난 팝업은 목록·상세 모두에서 제외 (-1이면 무제한) */
+function dropExpired(loaded: Loaded): Loaded {
+  const days = parseRetentionDays(env('ENDED_RETENTION_DAYS'));
+  const today = todayKST();
+  return { ...loaded, popups: loaded.popups.filter((p) => !isExpired(p, today, days)) };
+}
 
 // ------------------------------------------------------------------ 공개 API
 export async function getPopups(): Promise<Popup[]> {

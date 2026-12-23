@@ -6,6 +6,8 @@ import {
   formatPeriod,
   getStatus,
   isEndingThisWeek,
+  isExpired,
+  parseRetentionDays,
   todayKST,
 } from './status';
 import type { Popup } from './types';
@@ -134,5 +136,41 @@ describe('todayKST', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-20T14:59:00Z'));
     expect(todayKST()).toBe('2026-12-20');
+  });
+});
+
+describe("parseRetentionDays", () => {
+  it("미설정·빈 값·잘못된 값은 기본 30일", () => {
+    expect(parseRetentionDays(undefined)).toBe(30);
+    expect(parseRetentionDays("")).toBe(30);
+    expect(parseRetentionDays("abc")).toBe(30);
+    expect(parseRetentionDays("1.5")).toBe(30);
+  });
+  it("0 이상 정수는 그대로", () => {
+    expect(parseRetentionDays("0")).toBe(0);
+    expect(parseRetentionDays("7")).toBe(7);
+  });
+  it("음수는 무제한(null)", () => {
+    expect(parseRetentionDays("-1")).toBeNull();
+  });
+});
+
+describe("isExpired", () => {
+  it("종료일 + 노출 기간까지는 노출 (경계 포함)", () => {
+    expect(isExpired({ endDate: "2026-11-20" }, TODAY, 30)).toBe(false); // 정확히 30일 뒤
+  });
+  it("노출 기간을 하루 넘기면 제외", () => {
+    expect(isExpired({ endDate: "2026-11-19" }, TODAY, 30)).toBe(true); // 31일 뒤
+  });
+  it("진행 중·종료일 없음은 제외하지 않음", () => {
+    expect(isExpired({ endDate: "2026-12-25" }, TODAY, 0)).toBe(false);
+    expect(isExpired({ endDate: null }, TODAY, 0)).toBe(false);
+  });
+  it("retention 0이면 종료 다음 날부터 제외, 당일은 노출", () => {
+    expect(isExpired({ endDate: TODAY }, TODAY, 0)).toBe(false);
+    expect(isExpired({ endDate: "2026-12-19" }, TODAY, 0)).toBe(true);
+  });
+  it("무제한(null)이면 오래 지나도 노출", () => {
+    expect(isExpired({ endDate: "2020-01-01" }, TODAY, null)).toBe(false);
   });
 });

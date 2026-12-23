@@ -34,6 +34,23 @@ export function isEndingThisWeek(p: Popup, today: string): boolean {
   return left !== null && left <= 7;
 }
 
+/** 종료 후 노출 기간(일) 기본값. 이후에는 목록·상세에서 제외 */
+export const DEFAULT_ENDED_RETENTION_DAYS = 30;
+
+/** ENDED_RETENTION_DAYS 환경변수 값 파싱. 비었거나 잘못된 값이면 기본값, 음수(-1)면 무제한(null) */
+export function parseRetentionDays(raw: string | undefined): number | null {
+  if (raw === undefined || raw.trim() === '') return DEFAULT_ENDED_RETENTION_DAYS;
+  const n = Number(raw);
+  if (!Number.isInteger(n)) return DEFAULT_ENDED_RETENTION_DAYS;
+  return n < 0 ? null : n;
+}
+
+/** 종료일 + retentionDays 가 지나 사이트에서 내려가야 하는지. retentionDays가 null이면 항상 노출 */
+export function isExpired(p: Pick<Popup, 'endDate'>, today: string, retentionDays: number | null): boolean {
+  if (retentionDays === null || !p.endDate) return false;
+  return diffDays(p.endDate, today) > retentionDays;
+}
+
 /** "2026.12.01 ~ 2026.12.20" 형식 */
 export function formatPeriod(p: Pick<Popup, 'startDate' | 'endDate'>): string {
   const f = (d: string | null) => (d ? d.replaceAll('-', '.') : '');
