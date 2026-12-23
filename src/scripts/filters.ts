@@ -45,7 +45,7 @@ function writeUrl() {
 /** 분야·지역 필터(AND) 통과 여부. 분야는 선택된 것 중 하나라도 포함(OR), 분야×지역은 AND */
 function matchesFilters(el: HTMLElement): boolean {
   if (state.category.size) {
-    const cats = (el.dataset.categories ?? '').split('|');
+    const cats: string[] = JSON.parse(el.dataset.categories ?? '[]');
     if (!cats.some((c) => state.category.has(c))) return false;
   }
   if (state.region.size && !state.region.has(el.dataset.region ?? '')) return false;
