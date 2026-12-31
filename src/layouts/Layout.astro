@@ -13,6 +13,11 @@ interface Props {
 const { title = '팝업스토어 일정', description = '지금 열려 있는 팝업스토어를 한눈에', image = null, noindex = false, jsonLd } = Astro.props;
 // canonical은 쿼리(?status= 등 필터 상태)를 제외한 경로 기준
 const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const navItems = [
+  { href: '/', label: '목록', current: path === '/' },
+  { href: '/calendar', label: '캘린더', current: path === '/calendar' },
+];
 const ogImage = image ? new URL(image, Astro.site ?? Astro.url).href : null;
 // </script> 조기 종료 방지
 const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
@@ -43,8 +48,17 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : nu
   <body class="min-h-screen bg-zinc-50 text-zinc-900 antialiased">
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow">본문으로 건너뛰기</a>
     <header class="border-b border-zinc-200 bg-white">
-      <div class="mx-auto flex max-w-6xl items-center px-4 py-4">
-        <a href="/" class="rounded text-lg font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">🎈 팝업스토어 캘린더</a>
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4">
+        <a href="/" class="rounded text-lg font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">🎈 팝업스토어</a>
+        <nav aria-label="주 메뉴" class="flex gap-1 text-sm font-semibold">
+          {navItems.map((item) => (
+            <a
+              href={item.href}
+              aria-current={item.current ? 'page' : undefined}
+              class="rounded-lg px-3 py-1.5 text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 aria-[current=page]:bg-indigo-50 aria-[current=page]:text-indigo-700"
+            >{item.label}</a>
+          ))}
+        </nav>
       </div>
     </header>
     <main id="main" class="mx-auto max-w-6xl px-4 py-6"><slot /></main>
