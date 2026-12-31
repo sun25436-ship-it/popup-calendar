@@ -22,6 +22,7 @@ import mock from '../data/mock.json';
 import { createLimiter, HttpError, isTransient, withRetry } from './concurrency';
 import { toBuildError } from './errors';
 import { isOptimizable, optimizeImage, thumbPath } from './image';
+import { mergeRegionOptions, PINNED_REGIONS } from './regions';
 import { resolveSlugs } from './slug';
 import { addDays, isExpired, parseRetentionDays, todayKST } from './status';
 import type { FilterOptions, Popup } from './types';
@@ -357,7 +358,8 @@ export async function getFilterOptions(): Promise<FilterOptions> {
   };
   return {
     categories: collect(popups.flatMap((p) => p.categories), schemaOrder.categories),
-    regions: collect(popups.flatMap((p) => (p.region ? [p.region] : [])), schemaOrder.regions),
+    // 지역은 데이터가 없어도 고정 지역(성수·홍대·여의도·용산)을 항상 보여줌 (src/lib/regions.ts)
+    regions: mergeRegionOptions(PINNED_REGIONS, schemaOrder.regions, popups.flatMap((p) => (p.region ? [p.region] : []))),
   };
 }
 
