@@ -47,7 +47,9 @@ function readUrl() {
     new Set(chips.filter((c) => c.dataset.filter === kind).map((c) => c.dataset.value!));
   for (const kind of ['category', 'region'] as const) {
     const ok = valid(kind);
-    q.getAll(kind).flatMap((v) => v.split(',')).filter((v) => ok.has(v)).forEach((v) => state[kind].add(v));
+    const values = q.getAll(kind).flatMap((v) => v.split(',')).filter((v) => ok.has(v));
+    // 지역은 하나만 선택 가능: 주소에 여러 개가 있어도 첫 번째만 사용
+    (kind === 'region' ? values.slice(0, 1) : values).forEach((v) => state[kind].add(v));
   }
   if (q.get('sort') === 'start') state.sort = 'start';
   state.q = (q.get('q') ?? '').slice(0, MAX_QUERY_LENGTH).trim();
@@ -124,9 +126,17 @@ function render(mode: HistoryMode) {
 tabs.forEach((t) => t.addEventListener('click', () => { state.status = t.dataset.statusTab as Status; render('push'); }));
 chips.forEach((c) =>
   c.addEventListener('click', () => {
-    const set = state[c.dataset.filter as 'category' | 'region'];
+    const kind = c.dataset.filter as 'category' | 'region';
+    const set = state[kind];
     const v = c.dataset.value!;
-    set.has(v) ? set.delete(v) : set.add(v);
+    if (kind === 'region') {
+      // 지역은 하나만 선택: 다른 지역을 누르면 이전 선택이 해제되고, 같은 지역을 다시 누르면 선택 해제
+      const wasSelected = set.has(v);
+      set.clear();
+      if (!wasSelected) set.add(v);
+    } else {
+      set.has(v) ? set.delete(v) : set.add(v);
+    }
     render('push');
   }),
 );
