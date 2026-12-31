@@ -81,7 +81,10 @@ npm install
 npm run dev       # http://localhost:4321  (환경변수 없으면 샘플 데이터)
 npm run build     # dist/ 정적 파일 생성
 npm run preview   # 빌드 결과 미리보기
+npm run view      # 빌드 후 브라우저를 자동으로 열어 확인 (Windows는 view-site.bat 더블클릭)
 ```
+
+> ⚠️ `dist/index.html`을 파일로 직접 열면(`file:///…`) 메뉴·CSS·팝업 링크가 `/calendar`처럼 사이트 루트 기준 주소라서 "파일에 액세스할 수 없음"이 나옵니다. 반드시 위 명령(웹 서버)이나 배포된 주소로 여세요.
 
 - Notion 데이터를 쓸 때는 빌드/개발 서버 시작 시 이미지를 `public/notion-images/`에 내려받습니다. (Notion 이미지 URL은 약 1시간 후 만료되므로 빌드 시 로컬에 저장하는 방식입니다. 같은 이미지는 재다운로드하지 않습니다.) 데이터는 서버 시작/빌드 시 한 번 읽으므로, Notion 수정 후엔 dev 서버를 재시작하세요.
 - 샘플 데이터(`mock.json`)의 날짜는 `startOffset`/`endOffset`(오늘 기준 ±일)으로 되어 있어 항상 진행 중/예정/종료가 골고루 보입니다.
